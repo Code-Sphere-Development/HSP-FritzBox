@@ -250,9 +250,9 @@ func commandError(err error) error {
 // Command runs a command of a capability and asks for a refresh right after.
 func (h *handler) Command(ctx context.Context, extCapID, name string, args map[string]any) error {
 	h.mu.Lock()
-	s := h.sess
+	s, configured := h.sess, h.configured
 	h.mu.Unlock()
-	if s == nil {
+	if s == nil || !configured {
 		return pluginsdk.ErrUnavailable
 	}
 	fn := s.route(extCapID)

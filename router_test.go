@@ -352,3 +352,53 @@ func assertNoSecrets(t *testing.T, b *testBox, secrets ...string) {
 		}
 	}
 }
+
+func TestFailedDiscoveryMakesPresenceUnavailableToo(t *testing.T) {
+	r := newRouterFake(t)
+	b := newTestBox(t, r.fakeTR, nil, `{"host":"fritz.box","username":"smart","password":"wrong","smarthome":false,"presence_devices":["AA:BB:CC:DD:EE:01"]}`)
+	b.round()
+	if st := b.out.state("presence-aabbccddee01-presence"); st.avail != pluginsdk.Unavailable || st.reason != "auth_failed" {
+		t.Fatalf("presence with a rejected password: %+v", st)
+	}
+	_ = r
+}
+
+func TestServiceListIsReadAgainAfterAWhile(t *testing.T) {
+	r := newRouterFake(t)
+	r.ok("WANDSLInterfaceConfig:1#GetInfo", "Status", "Up", "DownstreamCurrRate", "50000", "UpstreamCurrRate", "10000",
+		"DownstreamNoiseMargin", "100", "UpstreamNoiseMargin", "100")
+	b := newTestBox(t, r.fakeTR, nil, cfgWith(`"smarthome":false,"presence":false`))
+	b.round()
+	if dev, _ := b.out.device("fritzbox"); hasCap(dev, "dsl_down") {
+		t.Fatal("no DSL yet")
+	}
+	r.setServices(append(allServices, svcWANDSL)...)
+	b.round()
+	if dev, _ := b.out.device("fritzbox"); hasCap(dev, "dsl_down") {
+		t.Fatal("the service list must not be read on every poll")
+	}
+	b.advance(7 * 60 * 60 * 1e9)
+	b.round()
+	dev, _ := b.out.device("fritzbox")
+	if !hasCap(dev, "dsl_down") {
+		t.Fatalf("after the firmware added the DSL service: %v", capKeys(dev))
+	}
+	b.round()
+	if got, _ := b.val(rid + "dsl_down")["value"].(float64); !approx(got, 50) {
+		t.Errorf("dsl_down %v", got)
+	}
+}
+
+func TestCommandsAfterAnInvalidConfigurationAreRefused(t *testing.T) {
+	r := newRouterFake(t)
+	b := newTestBox(t, r.fakeTR, nil, cfgWith(`"smarthome":false,"presence":false`))
+	b.round()
+	_ = b.h.ConfigChanged(context.Background(), []byte(`{"password":"x","poll_seconds":1}`))
+	var pe *pluginsdk.Error
+	if err := b.h.Command(context.Background(), rid+"reboot", "press", nil); !errors.As(err, &pe) || pe.Code != "unavailable" {
+		t.Fatalf("%v", err)
+	}
+	if r.called("Reboot") != 0 {
+		t.Fatal("the reboot must not reach the box")
+	}
+}

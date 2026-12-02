@@ -254,10 +254,15 @@ func ctrlPath(svc string) string {
 	return "/upnp/control/" + strings.NewReplacer(":", "_").Replace(strings.ToLower(name))
 }
 
+func (f *fakeTR) setServices(s ...string) { f.mu.Lock(); f.services = s; f.mu.Unlock() }
+
 func (f *fakeTR) descXML() string {
+	f.mu.Lock()
+	services := append([]string(nil), f.services...)
+	f.mu.Unlock()
 	var b strings.Builder
 	b.WriteString(`<?xml version="1.0"?><root xmlns="urn:dslforum-org:device-1-0"><device><deviceType>urn:dslforum-org:device:InternetGatewayDevice:1</deviceType><serviceList>`)
-	for _, s := range f.services {
+	for _, s := range services {
 		fmt.Fprintf(&b, `<service><serviceType>%s</serviceType><serviceId>x</serviceId><controlURL>%s</controlURL><eventSubURL>%s</eventSubURL><SCPDURL>/x.xml</SCPDURL></service>`, s, ctrlPath(s), ctrlPath(s))
 	}
 	b.WriteString(`</serviceList></device></root>`)

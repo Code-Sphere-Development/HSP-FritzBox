@@ -6,11 +6,16 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Code-Sphere-Development/HomeSphere/sdk/go/pluginsdk"
 )
 
-const routerID = "fritzbox"
+const (
+	routerID = "fritzbox"
+	// rediscoverEvery: how often the service list of the box is read again.
+	rediscoverEvery = 6 * time.Hour
+)
 
 // wlanAP is one WLAN access point of the box (WLANConfiguration:n).
 type wlanAP struct {
@@ -131,10 +136,13 @@ func (s *session) routerDevice() pluginsdk.Device {
 func (s *session) publishRouter() {
 	s.upsert(s.routerDevice())
 	s.setRoute(s.routerCap("reconnect"), s.pressRoute(func(ctx context.Context) error {
-		if s.wan == "" {
+		s.mu.Lock()
+		wan := s.wan
+		s.mu.Unlock()
+		if wan == "" {
 			return errUnsupported
 		}
-		return s.tr.forceTermination(ctx, s.wan)
+		return s.tr.forceTermination(ctx, wan)
 	}))
 	s.setRoute(s.routerCap("reboot"), s.pressRoute(s.tr.reboot))
 	for _, ap := range s.feat.wlans {
@@ -159,7 +167,7 @@ func (s *session) discover(ctx context.Context) error {
 	if err := s.tr.discover(ctx); err != nil {
 		return err
 	}
-	s.wan = ""
+	var wan string
 	var candidates []string
 	for _, svc := range []string{svcWANIP, svcWANPPP} {
 		if s.tr.has(svc) {
@@ -167,12 +175,12 @@ func (s *session) discover(ctx context.Context) error {
 		}
 	}
 	if len(candidates) > 0 {
-		s.wan = candidates[0]
+		wan = candidates[0]
 	}
 	// With both services listed, the configured one is the one in use.
 	for _, svc := range candidates {
 		if w, err := s.tr.wanStatus(ctx, svc); err == nil && w.status != "" && w.status != "Unconfigured" {
-			s.wan = svc
+			wan = svc
 			break
 		} else if err != nil && connectionLevel(err) {
 			return err
@@ -201,17 +209,24 @@ func (s *session) discover(ctx context.Context) error {
 		}
 		feat.wlans = append(feat.wlans, ap)
 	}
+	s.mu.Lock()
+	s.wan = wan
+	s.mu.Unlock()
 	s.feat = feat
 	s.publishRouter()
-	s.discovered = true
+	s.discovered, s.discoveredAt = true, s.now()
 	return nil
 }
 
 // routerRound polls the TR-064 values of the router device.
 func (s *session) routerRound(ctx context.Context) {
 	s.wanKnown, s.connected = false, false
+	if s.discovered && s.now().Sub(s.discoveredAt) > rediscoverEvery {
+		s.discovered = false // a firmware update can add or remove services
+	}
 	if !s.discovered {
-		if !s.run(ctx, "discovery", s.capIDsOf(routerID), func() error { return s.discover(ctx) }) {
+		ids := append(s.capIDsOf(routerID), s.capIDsOf(presencePrefix)...)
+		if !s.run(ctx, "discovery", ids, func() error { return s.discover(ctx) }) {
 			return
 		}
 	}

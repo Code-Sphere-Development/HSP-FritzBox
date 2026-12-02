@@ -36,12 +36,17 @@ type tr64 struct {
 	hc   *httpClient
 	auth *digestAuth
 
+	// sem lets one request at a time through: the digest nonce count must
+	// reach the box in order, which concurrent requests (a command during a
+	// poll) would not guarantee.
+	sem chan struct{}
+
 	mu       sync.Mutex
 	services map[string]string // service type -> control URL path
 }
 
 func newTR64(base string, hc *httpClient, user, pass string) *tr64 {
-	return &tr64{base: base, hc: hc, auth: newDigestAuth(user, pass)}
+	return &tr64{base: base, hc: hc, auth: newDigestAuth(user, pass), sem: make(chan struct{}, 1)}
 }
 
 // discover reads the service description of the box (no authentication
@@ -174,6 +179,12 @@ func (t *tr64) call(ctx context.Context, svc, action string, args ...string) (va
 	t.mu.Unlock()
 	if !ok {
 		return nil, fmt.Errorf("%s: %w", strings.TrimPrefix(svc, svcPrefix), errUnsupported)
+	}
+	select {
+	case t.sem <- struct{}{}:
+		defer func() { <-t.sem }()
+	case <-ctx.Done():
+		return nil, ctx.Err()
 	}
 	body := envelope(svc, action, args)
 	var r reply

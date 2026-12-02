@@ -274,3 +274,39 @@ func TestEveryCapabilityKeyHasNoSecretLookingName(t *testing.T) {
 		}
 	}
 }
+
+func TestCommandsWhilePollingRaceFree(t *testing.T) {
+	r := newRouterFake(t)
+	a := newTestAHA(t)
+	out := newRecSink()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	zero := time.Duration(0)
+	h := &handler{urlTR: r.URL, urlAHA: a.URL, pollEvery: 5 * time.Millisecond, locale: "de", settle: &zero}
+	if err := h.start(ctx, out, json.RawMessage(cfgWith(`"presence_devices":["AA:BB:CC:DD:EE:01"]`))); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool {
+		return out.state("aha-08761_0000434-switch").value["on"] == true && out.state(rid + "wlan_1").value["on"] != nil
+	})
+	done := make(chan error, 3)
+	for _, c := range []struct{ id, name string }{{"aha-08761_0000434-switch", "toggle"}, {rid + "wlan_3", "toggle"}, {rid + "reconnect", "press"}} {
+		c := c
+		go func() {
+			for i := 0; i < 15; i++ {
+				if err := h.Command(ctx, c.id, c.name, nil); err != nil {
+					done <- err
+					return
+				}
+			}
+			done <- nil
+		}()
+	}
+	for i := 0; i < 3; i++ {
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	}
+	cancel()
+	h.waitStopped(5 * time.Second)
+}

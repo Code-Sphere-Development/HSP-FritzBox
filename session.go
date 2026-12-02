@@ -45,20 +45,21 @@ type session struct {
 	now    func() time.Time
 
 	// loop state
-	roundErr   error             // first failure of the round
-	abort      error             // set when the box cannot be reached: the rest of the round is skipped
-	fails      map[string]int    // consecutive failures per block
-	logged     map[string]string // last logged failure per block ("" = none)
-	discovered bool
-	wan        string // service type of the WAN connection ("" = none)
-	feat       routerFeatures
-	connected  bool // the WAN connection was up in this round
-	wanKnown   bool // the status of the WAN connection was read in this round
-	presence   map[string]*presenceState
-	names      map[string]string // lower-case host name -> MAC, for presence entries given by name
-	lastScan   time.Time
-	press      map[string]int64 // last button press timestamp per capability
-	seq        map[string]int64 // event counter per capability
+	roundErr     error             // first failure of the round
+	abort        error             // set when the box cannot be reached: the rest of the round is skipped
+	fails        map[string]int    // consecutive failures per block
+	logged       map[string]string // last logged failure per block ("" = none)
+	discovered   bool
+	discoveredAt time.Time
+	wan          string // service type of the WAN connection ("" = none)
+	feat         routerFeatures
+	connected    bool // the WAN connection was up in this round
+	wanKnown     bool // the status of the WAN connection was read in this round
+	presence     map[string]*presenceState
+	names        map[string]string // lower-case host name -> MAC, for presence entries given by name
+	lastScan     time.Time
+	press        map[string]int64 // last button press timestamp per capability
+	seq          map[string]int64 // event counter per capability
 
 	mu      sync.Mutex
 	routes  map[string]routeFn
