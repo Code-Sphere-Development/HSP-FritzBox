@@ -1,0 +1,12 @@
+{
+  "fritzbox.config.host": "Address of the FRITZ!Box (host name or IP, e.g. fritz.box or 192.168.178.1)",
+  "fritzbox.config.username": "User name (leave empty if the box is protected by a password only)",
+  "fritzbox.config.password": "Password of the FRITZ!Box user",
+  "fritzbox.config.use_tls": "Connect encrypted (TR-064 on port 49443, Smart Home over https)",
+  "fritzbox.config.verify_tls": "Verify the box's certificate (leave off while the box uses its own certificate; only applies with encryption)",
+  "fritzbox.config.poll_seconds": "Polling interval in seconds (10–3600)",
+  "fritzbox.config.presence": "Track the presence of the devices listed below",
+  "fritzbox.config.presence_devices": "Devices for presence (MAC address or host name, one per line; empty = none)",
+  "fritzbox.config.consider_home_seconds": "A device still counts as home this many seconds after it disappeared (0–3600)",
+  "fritzbox.config.smarthome": "Include FRITZ!Smart Home (DECT) devices"
+}

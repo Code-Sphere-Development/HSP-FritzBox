@@ -1,0 +1,11 @@
+id: fritzbox
+name: {de: FRITZ!Box, en: FRITZ!Box}
+version: 0.1.0
+protocol: 1
+executable: plugin-fritzbox   # built by `make build` (go build .)
+config_schema: schema.json
+translations: i18n
+ui:
+  actions:   # admin-only: they reveal the state of the connection
+    - {id: status, min: admin}
+    - {id: refresh, min: admin}

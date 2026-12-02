@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": [
+    "host",
+    "password"
+  ],
+  "properties": {
+    "host": {
+      "type": "string",
+      "default": "fritz.box",
+      "title": "fritzbox.config.host"
+    },
+    "username": {
+      "type": "string",
+      "title": "fritzbox.config.username"
+    },
+    "password": {
+      "type": "string",
+      "format": "password",
+      "title": "fritzbox.config.password"
+    },
+    "use_tls": {
+      "type": "boolean",
+      "default": false,
+      "title": "fritzbox.config.use_tls"
+    },
+    "verify_tls": {
+      "type": "boolean",
+      "default": false,
+      "title": "fritzbox.config.verify_tls"
+    },
+    "poll_seconds": {
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 3600,
+      "default": 30,
+      "title": "fritzbox.config.poll_seconds"
+    },
+    "presence": {
+      "type": "boolean",
+      "default": true,
+      "title": "fritzbox.config.presence"
+    },
+    "presence_devices": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 50,
+      "uniqueItems": true,
+      "title": "fritzbox.config.presence_devices"
+    },
+    "consider_home_seconds": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 3600,
+      "default": 180,
+      "title": "fritzbox.config.consider_home_seconds"
+    },
+    "smarthome": {
+      "type": "boolean",
+      "default": true,
+      "title": "fritzbox.config.smarthome"
+    }
+  }
+}
