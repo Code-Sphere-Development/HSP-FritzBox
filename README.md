@@ -174,3 +174,7 @@ HomeSphere-Checkout.
 
 Ein Tag `v<version>` (gleich der Version in `plugin/plugin.yaml`) löst den Workflow `.github/workflows/release.yml` aus: er testet, baut
 die Pakete für linux/amd64, linux/arm64 und darwin/arm64 und hängt sie an das GitHub-Release.
+
+## Logo
+
+Das Logo (`plugin/ui/logo.svg`) stammt von [Simple Icons](https://simpleicons.org) (CC0). Die Marke gehört ihrem jeweiligen Inhaber; die Nutzung des Logos bedeutet keine Verbindung zum Inhaber.
