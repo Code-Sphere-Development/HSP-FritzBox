@@ -135,3 +135,45 @@ func TestUnknownActionBeforeLoginIsNotUnsupported(t *testing.T) {
 		t.Fatalf("after a successful call: %v", err)
 	}
 }
+
+func TestBlockedLoginPausesAtLeastBlockTime(t *testing.T) {
+	r := newRouterFake(t)
+	a := newTestAHA(t)
+	a.blocked = 600 // the box reports 10 minutes
+	b := newTestBox(t, r.fakeTR, a, cfgWith(`"presence":false`))
+	b.round()
+	s := b.h.sess
+	if s.authStreak != 1 {
+		t.Fatalf("streak %d\n%s", s.authStreak, b.out.logText())
+	}
+	if got := s.retryAfter().Sub(b.now); got != 10*time.Minute {
+		t.Fatalf("pause %v, want the reported 10 min", got)
+	}
+	a.mu.Lock()
+	logins := a.logins
+	a.mu.Unlock()
+	reqs := r.requests()
+	b.advance(9 * time.Minute)
+	b.round()
+	a.mu.Lock()
+	again := a.logins
+	a.mu.Unlock()
+	if again != logins || r.requests() != reqs {
+		t.Fatal("requests during the block time")
+	}
+	if n := strings.Count(b.out.logText(), "login rejected"); n != 1 {
+		t.Errorf("logged %d times:\n%s", n, b.out.logText())
+	}
+	if st := b.h.status(); st["auth_failed"] != true {
+		t.Errorf("status: %v", st)
+	}
+	// After the block time (and with the block lifted) it works again.
+	a.mu.Lock()
+	a.blocked = 0
+	a.mu.Unlock()
+	b.advance(2 * time.Minute)
+	b.round()
+	if b.h.sess.authStreak != 0 {
+		t.Errorf("streak %d after the block", b.h.sess.authStreak)
+	}
+}

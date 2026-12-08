@@ -65,6 +65,7 @@ type session struct {
 	authStreak   int               // consecutive rounds with a rejected login
 	authUntil    time.Time         // no requests before this time (zero = none)
 	authErr      error             // the rejection that started the pause
+	blockFor     time.Duration     // longest block time the box reported in this round
 	abort        error             // set when the box cannot be reached: the rest of the round is skipped
 	fails        map[string]int    // consecutive failures per block
 	logged       map[string]string // last logged failure per block ("" = none)
@@ -130,7 +131,12 @@ func (s *session) failed(key string, ids []string, err error, quiet bool) {
 	if s.roundErr == nil {
 		s.roundErr = err
 	}
-	isAuth := errors.Is(err, errAuth)
+	var be *blockedError
+	isBlock := errors.As(err, &be)
+	if isBlock {
+		s.blockFor = max(s.blockFor, time.Duration(be.seconds)*time.Second)
+	}
+	isAuth := errors.Is(err, errAuth) || isBlock
 	if isAuth {
 		if !s.authSeen {
 			s.authErr = err
@@ -307,7 +313,7 @@ func (s *session) round(ctx context.Context) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, roundTimeout)
 	defer cancel()
-	s.roundErr, s.authSeen = nil, false
+	s.roundErr, s.authSeen, s.blockFor = nil, false, 0
 	// TR-064: router values and presence share one login to the box.
 	s.abort = nil
 	s.routerRound(ctx)
@@ -329,7 +335,8 @@ func (s *session) trackAuth() {
 		return
 	}
 	s.authStreak++
-	s.authUntil = s.now().Add(authBackoff(s.authStreak))
+	// At least what the box says it blocks logins for.
+	s.authUntil = s.now().Add(max(authBackoff(s.authStreak), s.blockFor))
 	if s.authStreak == 1 {
 		s.out.Logf("warn", "FRITZ!Box login rejected (%v); no further attempts before %s, then with growing pauses up to %s. "+
 			"A FRITZ!Box user with the rights \"FRITZ!Box Einstellungen\" and \"Smart Home\" is needed (System > FRITZ!Box-Benutzer)",
