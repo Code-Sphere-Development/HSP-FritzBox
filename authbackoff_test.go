@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -175,5 +176,36 @@ func TestBlockedLoginPausesAtLeastBlockTime(t *testing.T) {
 	b.round()
 	if b.h.sess.authStreak != 0 {
 		t.Errorf("streak %d after the block", b.h.sess.authStreak)
+	}
+}
+
+func TestBlockedErrorIsClampedAndCountsAsAuthFailure(t *testing.T) {
+	for in, want := range map[int]int{-5: 0, 0: 0, 30: 30, 1800: 1800, 1801: 1800, 1 << 40: 1800} {
+		if got := newBlockedError(in).seconds; got != want {
+			t.Errorf("newBlockedError(%d).seconds = %d, want %d", in, got, want)
+		}
+	}
+	err := fmt.Errorf("smart home: %w", newBlockedError(30))
+	if !errors.Is(err, errAuth) {
+		t.Fatal("a blocked login is not an authentication failure")
+	}
+	if reasonFor(err) != "auth_failed" || !immediate(err) {
+		t.Errorf("reason %q, immediate %v", reasonFor(err), immediate(err))
+	}
+
+	// A huge reported block time never suspends polling for more than 30 min.
+	r := newRouterFake(t)
+	a := newTestAHA(t)
+	a.blocked = 1 << 40
+	b := newTestBox(t, r.fakeTR, a, cfgWith(`"presence":false`))
+	b.round()
+	if got := b.h.sess.retryAfter().Sub(b.now); got != authBackoffMax {
+		t.Errorf("pause %v, want %v", got, authBackoffMax)
+	}
+	// And the Smart Home devices carry auth_failed, not no_response.
+	for _, id := range b.h.sess.capIDsOf("aha-") {
+		if st := b.out.state(id); st.avail == pluginsdk.Unavailable && st.reason != "auth_failed" {
+			t.Errorf("%s: %+v", id, st)
+		}
 	}
 }

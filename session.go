@@ -134,9 +134,9 @@ func (s *session) failed(key string, ids []string, err error, quiet bool) {
 	var be *blockedError
 	isBlock := errors.As(err, &be)
 	if isBlock {
-		s.blockFor = max(s.blockFor, time.Duration(be.seconds)*time.Second)
+		s.blockFor = max(s.blockFor, min(time.Duration(max(be.seconds, 0))*time.Second, authBackoffMax))
 	}
-	isAuth := errors.Is(err, errAuth) || isBlock
+	isAuth := errors.Is(err, errAuth)
 	if isAuth {
 		if !s.authSeen {
 			s.authErr = err
@@ -336,7 +336,7 @@ func (s *session) trackAuth() {
 	}
 	s.authStreak++
 	// At least what the box says it blocks logins for.
-	s.authUntil = s.now().Add(max(authBackoff(s.authStreak), s.blockFor))
+	s.authUntil = s.now().Add(min(max(authBackoff(s.authStreak), s.blockFor), authBackoffMax))
 	if s.authStreak == 1 {
 		s.out.Logf("warn", "FRITZ!Box login rejected (%v); no further attempts before %s, then with growing pauses up to %s. "+
 			"A FRITZ!Box user with the rights \"FRITZ!Box Einstellungen\" and \"Smart Home\" is needed (System > FRITZ!Box-Benutzer)",

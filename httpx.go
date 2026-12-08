@@ -46,6 +46,16 @@ func (e *statusError) Error() string {
 // blockedError: the box blocks further logins for a while.
 type blockedError struct{ seconds int }
 
+// newBlockedError clamps the block time the box reports (untrusted input) to
+// 0..authBackoffMax, so a reply can never suspend polling for longer.
+func newBlockedError(seconds int) *blockedError {
+	return &blockedError{min(max(seconds, 0), int(authBackoffMax/time.Second))}
+}
+
+// Is makes a blocked login count as an authentication failure everywhere
+// (availability reason auth_failed, immediate unavailability).
+func (e *blockedError) Is(target error) bool { return target == errAuth }
+
 func (e *blockedError) Error() string {
 	return "login blocked by the FRITZ!Box for " + strconv.Itoa(e.seconds) + " s after failed attempts"
 }

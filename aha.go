@@ -154,7 +154,7 @@ func (a *aha) login(ctx context.Context) (string, error) {
 		return a.checkRights(info) // the box needs no login (no password configured)
 	}
 	if info.BlockTime > 0 {
-		return "", &blockedError{info.BlockTime}
+		return "", newBlockedError(info.BlockTime)
 	}
 	resp, err := loginResponse(info.Challenge, a.pass)
 	if err != nil {
@@ -177,7 +177,7 @@ func (a *aha) login(ctx context.Context) (string, error) {
 	}
 	if info.SID == "" || info.SID == zeroSID {
 		if info.BlockTime > 0 {
-			return "", &blockedError{info.BlockTime}
+			return "", newBlockedError(info.BlockTime)
 		}
 		return "", errAuth
 	}
