@@ -181,6 +181,11 @@ func TestErrorMapping(t *testing.T) {
 	f.fail("DeviceConfig:1#Reboot", 820, "Internal Error")
 	tr := newTR(t, f, "pw")
 	ctx := context.Background()
+	// "Unknown action" counts only after the box accepted the login once.
+	f.ok("UserInterface:1#GetInfo", "UpgradeAvailable", "0")
+	if _, err := tr.call(ctx, svcUserInterface, "GetInfo"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := tr.call(ctx, svcDeviceInfo, "GetInfo"); !errors.Is(err, errNoPermission) {
 		t.Errorf("606: %v", err)
 	}

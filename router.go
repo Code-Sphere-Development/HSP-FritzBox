@@ -167,6 +167,11 @@ func (s *session) discover(ctx context.Context) error {
 	if err := s.tr.discover(ctx); err != nil {
 		return err
 	}
+	// Probe with an authenticated call first: a rejected login must not show
+	// up as a string of "not supported" answers below.
+	if _, err := s.tr.deviceInfo(ctx); errors.Is(err, errAuth) {
+		return err
+	}
 	var wan string
 	var candidates []string
 	for _, svc := range []string{svcWANIP, svcWANPPP} {

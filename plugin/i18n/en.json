@@ -1,6 +1,6 @@
 {
   "fritzbox.config.host": "Address of the FRITZ!Box (host name or IP, e.g. fritz.box or 192.168.178.1)",
-  "fritzbox.config.username": "User name (leave empty if the box is protected by a password only)",
+  "fritzbox.config.username": "User name of a FRITZ!Box user (System → FRITZ!Box Users) with the rights \"FRITZ!Box settings\" and \"Smart Home\". Leave empty only if the box is set to log in with a password alone – otherwise the login is rejected and the box briefly blocks all logins",
   "fritzbox.config.password": "Password of the FRITZ!Box user",
   "fritzbox.config.use_tls": "Connect encrypted (TR-064 on port 49443, Smart Home over https)",
   "fritzbox.config.verify_tls": "Verify the box's certificate (leave off while the box uses its own certificate; only applies with encryption)",

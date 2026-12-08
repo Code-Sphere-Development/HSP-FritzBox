@@ -14,25 +14,32 @@ type health struct {
 	mu       sync.Mutex
 	lastErr  string
 	lastOK   time.Time
+	retryAt  time.Time // next login attempt after a rejected one
 	connects bool
 }
 
 func (h *health) reset() {
 	h.mu.Lock()
-	h.lastErr, h.lastOK, h.connects = "", time.Time{}, false
+	h.lastErr, h.lastOK, h.connects, h.retryAt = "", time.Time{}, false, time.Time{}
 	h.mu.Unlock()
 }
 
 func (h *health) ok(now time.Time) {
 	h.mu.Lock()
-	h.lastErr, h.lastOK, h.connects = "", now, true
+	h.lastErr, h.lastOK, h.connects, h.retryAt = "", now, true, time.Time{}
 	h.mu.Unlock()
 }
 
-func (h *health) fail(err error) {
+func (h *health) fail(err error, retryAt time.Time) {
 	h.mu.Lock()
-	h.lastErr, h.connects = err.Error(), false
+	h.lastErr, h.connects, h.retryAt = err.Error(), false, retryAt
 	h.mu.Unlock()
+}
+
+func (h *health) retry() time.Time {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.retryAt
 }
 
 func (h *health) get() (lastErr string, lastOK time.Time, connected bool) {
@@ -48,7 +55,7 @@ func (h *handler) poll(ctx context.Context, s *session) {
 		return
 	}
 	if err != nil {
-		h.health.fail(err)
+		h.health.fail(err, s.retryAfter())
 		return
 	}
 	h.health.ok(h.clock())
@@ -104,15 +111,21 @@ func (h *handler) Action(_ context.Context, action string, _ json.RawMessage) (j
 	return nil, pluginsdk.Errorf("unknown_action", "unknown action %q", action)
 }
 
-// status is {configured, connected, last_error, last_success}. last_error is
-// the plain-text message of the last failure (an authentication failure says
-// so), never a response body.
+// status is {configured, connected, last_error, last_success, auth_failed,
+// retry_after}. last_error is the plain-text message of the last failure (an
+// authentication failure says so), never a response body. auth_failed is true
+// while the login is rejected; retry_after then holds the time of the next
+// attempt (RFC 3339).
 func (h *handler) status() map[string]any {
 	h.mu.Lock()
 	configured := h.configured
 	h.mu.Unlock()
 	lastErr, lastOK, connected := h.health.get()
 	st := map[string]any{"configured": configured, "connected": connected, "last_error": lastErr, "last_success": ""}
+	st["auth_failed"], st["retry_after"] = false, ""
+	if t := h.health.retry(); !t.IsZero() && !connected {
+		st["auth_failed"], st["retry_after"] = true, t.UTC().Format(time.RFC3339)
+	}
 	if !lastOK.IsZero() {
 		st["last_success"] = lastOK.UTC().Format(time.RFC3339)
 	}

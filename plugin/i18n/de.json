@@ -1,6 +1,6 @@
 {
   "fritzbox.config.host": "Adresse der FRITZ!Box (Host-Name oder IP, z. B. fritz.box oder 192.168.178.1)",
-  "fritzbox.config.username": "Benutzername (leer lassen, wenn die Box nur mit Kennwort geschützt ist)",
+  "fritzbox.config.username": "Benutzername eines FRITZ!Box-Benutzers (System → FRITZ!Box-Benutzer) mit den Rechten „FRITZ!Box Einstellungen“ und „Smart Home“. Nur leer lassen, wenn die Box auf Anmeldung allein mit Kennwort eingestellt ist – sonst wird die Anmeldung abgelehnt und die Box sperrt alle Anmeldungen kurzzeitig",
   "fritzbox.config.password": "Kennwort des FRITZ!Box-Benutzers",
   "fritzbox.config.use_tls": "Verschlüsselt verbinden (TR-064 auf Port 49443, Smart Home über https)",
   "fritzbox.config.verify_tls": "Zertifikat der Box prüfen (aus lassen, solange die Box ihr eigenes Zertifikat nutzt; gilt nur mit Verschlüsselung)",

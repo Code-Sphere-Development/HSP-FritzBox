@@ -125,7 +125,7 @@ func (h *handler) begin(cfg config) {
 	user := cfg.Username
 	trUser := user
 	if trUser == "" {
-		trUser = "admin" // TR-064 needs a user name for the digest; "admin" is what a box with a password only answers to
+		trUser = "admin" // fallback for a box with password-only login; with a user-based login this is rejected, which the config hint and the status tell
 	}
 	var ahaClient *aha
 	if cfg.Smarthome {

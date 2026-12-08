@@ -43,6 +43,23 @@ type tr64 struct {
 
 	mu       sync.Mutex
 	services map[string]string // service type -> control URL path
+	// authed: an authenticated call has been answered successfully. Until
+	// then a SOAP fault 401 ("unknown action") cannot be told from a box that
+	// refuses an unauthenticated caller, so it counts as an authentication
+	// problem and not as "not supported".
+	authed bool
+}
+
+func (t *tr64) setAuthed(v bool) {
+	t.mu.Lock()
+	t.authed = v
+	t.mu.Unlock()
+}
+
+func (t *tr64) isAuthed() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.authed
 }
 
 func newTR64(base string, hc *httpClient, user, pass string) *tr64 {
@@ -214,6 +231,7 @@ func (t *tr64) call(ctx context.Context, svc, action string, args ...string) (va
 			return nil, err
 		}
 		if !learned || attempt > 0 {
+			t.setAuthed(false)
 			return nil, errAuth
 		}
 	}
@@ -224,21 +242,28 @@ func (t *tr64) call(ctx context.Context, svc, action string, args ...string) (va
 			return nil, err
 		}
 		if fault != nil {
-			return nil, wrapFault(action, fault)
+			return nil, t.wrapFault(action, fault)
 		}
+		t.setAuthed(true)
 		return vals, nil
 	case http.StatusInternalServerError:
 		_, fault, err := parseSOAP(r.body)
 		if err == nil && fault != nil {
-			return nil, wrapFault(action, fault)
+			return nil, t.wrapFault(action, fault)
 		}
 	}
 	return nil, &statusError{r.status}
 }
 
-func wrapFault(action string, f *soapError) error {
+// wrapFault maps a SOAP fault. 401 means "unknown action" only if the box has
+// accepted the login before; otherwise the cause is most likely the missing
+// authentication, and marking the action unsupported would hide it for good.
+func (t *tr64) wrapFault(action string, f *soapError) error {
 	switch f.code {
 	case 401:
+		if !t.isAuthed() {
+			return fmt.Errorf("%s: %w", action, errAuth)
+		}
 		return fmt.Errorf("%s: %w", action, errUnsupported)
 	case 606:
 		return fmt.Errorf("%s: %w", action, errNoPermission)

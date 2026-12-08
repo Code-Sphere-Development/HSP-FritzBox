@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"sync"
 	"time"
@@ -20,7 +21,21 @@ const (
 	// removalMisses: a smart home device missing from this many complete
 	// lists in a row is removed.
 	removalMisses = 2
+	// authBackoffMin/Max: after a rejected login the box is left alone for
+	// this long (doubling per consecutive failure). Every failed login makes
+	// a FRITZ!Box block all logins for a while, the user's own included.
+	authBackoffMin = 2 * time.Minute
+	authBackoffMax = 30 * time.Minute
 )
+
+// authBackoff is the pause after the n-th consecutive rejected login (n >= 1).
+func authBackoff(n int) time.Duration {
+	d := authBackoffMin
+	for i := 1; i < n && d < authBackoffMax; i++ {
+		d *= 2
+	}
+	return min(d, authBackoffMax)
+}
 
 // routeFn executes a command of one capability.
 type routeFn func(ctx context.Context, name string, args map[string]any) error
@@ -46,6 +61,10 @@ type session struct {
 
 	// loop state
 	roundErr     error             // first failure of the round
+	authSeen     bool              // a login was rejected in this round
+	authStreak   int               // consecutive rounds with a rejected login
+	authUntil    time.Time         // no requests before this time (zero = none)
+	authErr      error             // the rejection that started the pause
 	abort        error             // set when the box cannot be reached: the rest of the round is skipped
 	fails        map[string]int    // consecutive failures per block
 	logged       map[string]string // last logged failure per block ("" = none)
@@ -111,9 +130,16 @@ func (s *session) failed(key string, ids []string, err error, quiet bool) {
 	if s.roundErr == nil {
 		s.roundErr = err
 	}
+	isAuth := errors.Is(err, errAuth)
+	if isAuth {
+		if !s.authSeen {
+			s.authErr = err
+		}
+		s.authSeen = true
+	}
 	if msg := err.Error(); s.logged[key] != msg {
 		s.logged[key] = msg
-		if !quiet {
+		if !quiet && !isAuth { // a rejected login is logged once per streak (round)
 			s.out.Logf("warn", "FRITZ!Box %s: %v", key, err)
 		}
 	}
@@ -276,9 +302,12 @@ func (s *session) close() {
 // round polls everything once. It returns the first error of a block, nil
 // if everything worked.
 func (s *session) round(ctx context.Context) error {
+	if s.now().Before(s.authUntil) {
+		return s.authErr // pause after a rejected login: no request at all
+	}
 	ctx, cancel := context.WithTimeout(ctx, roundTimeout)
 	defer cancel()
-	s.roundErr = nil
+	s.roundErr, s.authSeen = nil, false
 	// TR-064: router values and presence share one login to the box.
 	s.abort = nil
 	s.routerRound(ctx)
@@ -286,5 +315,27 @@ func (s *session) round(ctx context.Context) error {
 	// AHA: a separate interface; it can work while TR-064 is switched off.
 	s.abort = nil
 	s.smarthomeRound(ctx)
+	s.trackAuth()
 	return s.roundErr
 }
+
+// trackAuth starts, extends or ends the pause after rejected logins.
+func (s *session) trackAuth() {
+	if !s.authSeen {
+		if s.authStreak > 0 {
+			s.out.Logf("info", "FRITZ!Box login works again")
+		}
+		s.authStreak, s.authUntil = 0, time.Time{}
+		return
+	}
+	s.authStreak++
+	s.authUntil = s.now().Add(authBackoff(s.authStreak))
+	if s.authStreak == 1 {
+		s.out.Logf("warn", "FRITZ!Box login rejected (%v); no further attempts before %s, then with growing pauses up to %s. "+
+			"A FRITZ!Box user with the rights \"FRITZ!Box Einstellungen\" and \"Smart Home\" is needed (System > FRITZ!Box-Benutzer)",
+			s.authErr, s.authUntil.UTC().Format(time.RFC3339), authBackoffMax)
+	}
+}
+
+// retryAfter is when the next attempt follows a rejected login (zero if none).
+func (s *session) retryAfter() time.Time { return s.authUntil }

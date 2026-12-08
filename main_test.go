@@ -198,7 +198,7 @@ func readFile(t *testing.T, p string) string {
 
 func TestManifest(t *testing.T) {
 	m := readFile(t, "plugin/plugin.yaml")
-	for _, want := range []string{"id: fritzbox\n", "name: {de: FRITZ!Box, en: FRITZ!Box}", "version: 0.1.1\n", "protocol: 1\n",
+	for _, want := range []string{"id: fritzbox\n", "name: {de: FRITZ!Box, en: FRITZ!Box}", "version: 0.1.2\n", "protocol: 1\n",
 		"executable: plugin-fritzbox", "config_schema: schema.json", "translations: i18n", "{id: status, min: admin}", "{id: refresh, min: admin}"} {
 		if !strings.Contains(m, want) {
 			t.Errorf("plugin.yaml lacks %q", want)
