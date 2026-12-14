@@ -35,7 +35,7 @@ func TestSmartHomeSocket(t *testing.T) {
 		len(dev.Identifiers) != 1 || dev.Identifiers[0].Value != "08761 0000434" {
 		t.Fatalf("device %+v", dev)
 	}
-	if !slices.Equal(capKeys(dev), []string{"switch", "temperature", "power", "energy", "voltage"}) {
+	if !slices.Equal(capKeys(dev), []string{"switch", "temperature", "power", "energy", "voltage", "firmware"}) {
 		t.Fatalf("capabilities %v", capKeys(dev))
 	}
 	sw := capByKey(t, dev, "switch")
@@ -62,7 +62,7 @@ func TestSmartHomeSocket(t *testing.T) {
 	}
 	// The repeater has a temperature sensor and nothing else; the group is no device.
 	rep, ok := b.out.device("aha-08761_1048079")
-	if !ok || !slices.Equal(capKeys(rep), []string{"temperature"}) {
+	if !ok || !slices.Equal(capKeys(rep), []string{"temperature", "firmware"}) {
 		t.Errorf("repeater %+v", rep)
 	}
 	for _, id := range b.out.deviceIDs() {
@@ -75,7 +75,7 @@ func TestSmartHomeSocket(t *testing.T) {
 func TestSmartHomeThermostat(t *testing.T) {
 	b, _ := shBox(t)
 	dev, _ := b.out.device(hkrID)
-	if !slices.Equal(capKeys(dev), []string{"climate", "window_open", "error_code", "battery"}) {
+	if !slices.Equal(capKeys(dev), []string{"climate", "window_open", "boost", "comfort_temperature", "eco_temperature", "error_code", "battery", "firmware"}) {
 		t.Fatalf("capabilities %v", capKeys(dev))
 	}
 	c := capByKey(t, dev, "climate")
@@ -109,6 +109,69 @@ func TestSmartHomeThermostat(t *testing.T) {
 	}
 	if b.val(hkrID + "-error_code")["value"] != "none" {
 		t.Errorf("error %v", b.val(hkrID+"-error_code"))
+	}
+}
+
+func TestSmartHomeSingleValues(t *testing.T) {
+	b, a := shBox(t)
+	dev, _ := b.out.device(hkrID)
+	if c := capByKey(t, dev, "firmware"); !c.Diagnostic || c.Type != pluginsdk.TypeSensor || c.Name != "Firmware" {
+		t.Errorf("firmware %+v", c)
+	}
+	if b.val(hkrID + "-firmware")["value"] != "05.21" {
+		t.Errorf("firmware %v", b.val(hkrID+"-firmware"))
+	}
+	if c := capByKey(t, dev, "boost"); c.Type != pluginsdk.TypeBinarySensor || c.Name != "Boost aktiv" {
+		t.Errorf("boost %+v", c)
+	}
+	if b.val(hkrID + "-boost")["on"] != false {
+		t.Errorf("boost %v", b.val(hkrID+"-boost"))
+	}
+	for key, want := range map[string]float64{"comfort_temperature": 22.0, "eco_temperature": 18.0} {
+		c := capByKey(t, dev, key)
+		if c.Type != pluginsdk.TypeSensor || c.DisplayHint != "temperature" || c.Attributes["unit"] != "°C" || c.Attributes["state_class"] != "measurement" {
+			t.Errorf("%s %+v", key, c)
+		}
+		if got := b.val(hkrID + "-" + key)["value"]; got != want {
+			t.Errorf("%s = %v, want %v", key, got, want)
+		}
+	}
+	if c := capByKey(t, dev, "comfort_temperature"); c.Name != "Komforttemperatur" {
+		t.Errorf("name %q", c.Name)
+	}
+
+	// Boost on, comfort "on" (254), eco half degree.
+	xml := strings.Replace(deviceListXML, "<boostactive>0</boostactive>", "<boostactive>1</boostactive>", 1)
+	xml = strings.Replace(xml, "<komfort>44</komfort>", "<komfort>254</komfort>", 1)
+	xml = strings.Replace(xml, "<absenk>36</absenk>", "<absenk>35</absenk>", 1)
+	a.setList(xml)
+	b.round()
+	if b.val(hkrID + "-boost")["on"] != true {
+		t.Errorf("boost %v", b.val(hkrID+"-boost"))
+	}
+	if st := b.out.state(hkrID + "-comfort_temperature"); st.avail != pluginsdk.Unavailable || st.reason != "no_value" {
+		t.Errorf("comfort 254 must be unknown: %+v", st)
+	}
+	if b.val(hkrID + "-eco_temperature")["value"] != 17.5 {
+		t.Errorf("eco %v", b.val(hkrID+"-eco_temperature"))
+	}
+
+	// Missing data: no capabilities.
+	xml = strings.Replace(deviceListXML, "<boostactive>0</boostactive>", "", 1)
+	xml = strings.Replace(xml, "<komfort>44</komfort>", "", 1)
+	xml = strings.Replace(xml, "<absenk>36</absenk>", "", 1)
+	xml = strings.Replace(xml, ` fwversion="05.21"`, "", 1)
+	b3, a3 := shBox(t)
+	a3.setList(xml)
+	b3.round()
+	dev, _ = b3.out.device(hkrID)
+	for _, k := range []string{"boost", "comfort_temperature", "eco_temperature", "firmware"} {
+		if hasCap(dev, k) {
+			t.Errorf("%s without data", k)
+		}
+	}
+	if !hasCap(dev, "climate") {
+		t.Error("climate lost")
 	}
 }
 
@@ -242,7 +305,7 @@ func TestSmartHomeSwitchCommands(t *testing.T) {
 func TestSmartHomeLight(t *testing.T) {
 	b, a := shBox(t)
 	dev, ok := b.out.device(lampID)
-	if !ok || !slices.Equal(capKeys(dev), []string{"light"}) {
+	if !ok || !slices.Equal(capKeys(dev), []string{"light", "firmware"}) {
 		t.Fatalf("lamp %+v", dev)
 	}
 	if c := capByKey(t, dev, "light"); c.Type != pluginsdk.TypeLight || !c.ConfirmsState {
@@ -273,7 +336,7 @@ func TestSmartHomeSensorsAndButtons(t *testing.T) {
 	// FRITZ!DECT 440: button, temperature, humidity, battery.
 	d440 := "aha-11960_0000003"
 	dev, _ := b.out.device(d440)
-	if !slices.Equal(capKeys(dev), []string{"temperature", "humidity", "button_1", "battery"}) {
+	if !slices.Equal(capKeys(dev), []string{"temperature", "humidity", "button_1", "battery", "firmware"}) {
 		t.Fatalf("440 capabilities %v", capKeys(dev))
 	}
 	if b.val(d440 + "-humidity")["value"] != 48.0 || b.val(d440 + "-battery")["value"] != 55.0 {
@@ -288,7 +351,7 @@ func TestSmartHomeSensorsAndButtons(t *testing.T) {
 	// FRITZ!DECT 400: two buttons, named by the box or numbered.
 	d400 := "aha-11960_0000002"
 	dev, _ = b.out.device(d400)
-	if !slices.Equal(capKeys(dev), []string{"button_1", "button_2", "battery"}) {
+	if !slices.Equal(capKeys(dev), []string{"button_1", "button_2", "battery", "firmware"}) {
 		t.Fatalf("400 capabilities %v", capKeys(dev))
 	}
 	if c := capByKey(t, dev, "button_1"); c.Type != pluginsdk.TypeEvent || c.Name != "Taster Flur: Oben" {

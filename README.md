@@ -51,12 +51,15 @@ Powerline) bereit. Das WLAN-Band meldet TR-064 nicht.
 | Gerät (Funktionsmaske) | Fähigkeiten |
 |---|---|
 | Steckdose (z. B. FRITZ!DECT 200/210) | Schalter (Darstellung Steckdose), Leistung (W), Energie (Wh, `total_increasing`), Spannung (V), Temperatur |
-| Heizkörperregler (FRITZ!DECT 301/302) | Klima (Ist-/Solltemperatur, Modus), Fenster offen, Batterie (%), Fehler (Diagnose) |
+| Heizkörperregler (FRITZ!DECT 301/302) | Klima (Ist-/Solltemperatur, Modus), Fenster offen, Boost aktiv, Komfort- und Absenktemperatur (°C), Batterie (%), Fehler (Diagnose) |
 | Temperatur-/Luftfeuchtesensor, Repeater | Temperatur, Luftfeuchtigkeit |
 | Taster (FRITZ!DECT 400/440) | je Taste ein Ereignis `press`, Batterie, ggf. Temperatur und Luftfeuchtigkeit |
 | Lampe (an/aus, Helligkeit) | Licht mit Helligkeit |
 | Alarmsensor (HAN-FUN) | Alarm |
 | Sonstiges an/aus-Gerät (HAN-FUN) | Schalter |
+
+Jedes Smart-Home-Gerät meldet zusätzlich seine **Firmware** (Diagnose), sofern die Box sie liefert. Die Komfort-/Absenktemperatur der Heizkörperregler
+ist ein eigener Sensor; steht in der Box „aus/an“ (253/254) statt einer Temperatur, ist der Wert unbekannt.
 
 Die Heizkörperregler kennen vier Zustände und einen Sollwert in halben Grad (8–28 °C); das Plugin bildet sie so ab:
 

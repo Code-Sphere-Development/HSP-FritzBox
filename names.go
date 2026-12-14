@@ -39,7 +39,7 @@ var textDE = map[string]string{
 	"switch": "Schalter", "light": "Licht", "power": "Leistung", "energy": "Energie", "voltage": "Spannung",
 	"temperature": "Temperatur", "humidity": "Luftfeuchtigkeit", "climate": "Heizkörperregler",
 	"battery": "Batterie", "window_open": "Fenster offen", "error_code": "Fehler", "alert": "Alarm",
-	"button": "Taste %d",
+	"button": "Taste %d", "boost": "Boost aktiv", "comfort_temperature": "Komforttemperatur", "eco_temperature": "Absenktemperatur",
 }
 
 var textEN = map[string]string{
@@ -58,7 +58,7 @@ var textEN = map[string]string{
 	"switch": "Switch", "light": "Light", "power": "Power", "energy": "Energy", "voltage": "Voltage",
 	"temperature": "Temperature", "humidity": "Humidity", "climate": "Thermostat",
 	"battery": "Battery", "window_open": "Window open", "error_code": "Error", "alert": "Alarm",
-	"button": "Button %d",
+	"button": "Button %d", "boost": "Boost active", "comfort_temperature": "Comfort temperature", "eco_temperature": "Eco temperature",
 }
 
 // text returns the name with the given key in the locale (normalized here).

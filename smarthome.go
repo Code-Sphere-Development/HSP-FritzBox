@@ -201,6 +201,11 @@ func (s *session) mapAHA(d ahaDevice) ahaSpec {
 	if bat, ok := batteryOf(d); ok {
 		sensor("battery", measurement("%"), "battery", false, bat)
 	}
+	if fw := cleanText(d.Firmware, 64); fw != "" {
+		c := b.cap("firmware", t("firmware"), pluginsdk.TypeSensor, nil)
+		c.Diagnostic = true
+		add(c, map[string]any{"value": fw})
+	}
 	return spec
 }
 
@@ -317,6 +322,25 @@ func (s *session) mapThermostat(spec *ahaSpec, b capBuilder, d ahaDevice) {
 		w.DisplayHint = "window"
 		spec.dev.Capabilities = append(spec.dev.Capabilities, w)
 		spec.states = append(spec.states, capState{id: w.ExternalID, value: map[string]any{"on": on}})
+	}
+	if on, ok := ahaFlag(h.Boost); ok {
+		bo := b.cap("boost", t("boost"), pluginsdk.TypeBinarySensor, nil)
+		spec.dev.Capabilities = append(spec.dev.Capabilities, bo)
+		spec.states = append(spec.states, capState{id: bo.ExternalID, value: map[string]any{"on": on}})
+	}
+	for _, p := range []struct{ key, raw string }{{"comfort_temperature", h.Komfort}, {"eco_temperature", h.Absenk}} {
+		n, ok := ahaInt(p.raw)
+		if !ok {
+			continue
+		}
+		c := b.cap(p.key, t(p.key), pluginsdk.TypeSensor, measurement("°C"))
+		c.DisplayHint = "temperature"
+		st := unknownState // 253/254 (off/on) and anything out of range have no temperature
+		if n >= hkrMin && n <= hkrMax {
+			st = map[string]any{"value": float64(n) / 2}
+		}
+		spec.dev.Capabilities = append(spec.dev.Capabilities, c)
+		spec.states = append(spec.states, capState{id: c.ExternalID, value: st})
 	}
 	if code, ok := ahaInt(h.ErrorCode); ok {
 		raw := "code_" + strconv.Itoa(code)
